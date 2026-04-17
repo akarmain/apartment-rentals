@@ -72,3 +72,34 @@ async def create_booking(
     session.add(booking)
     await session.commit()
     return booking
+
+
+async def create_listing(
+    session: AsyncSession,
+    *,
+    owner: User,
+    title: str,
+    price_per_night: Decimal = Decimal("100.00"),
+    max_guests: int = 4,
+    city: str = "Moscow",
+    latitude: Decimal | None = Decimal("55.755800"),
+    longitude: Decimal | None = Decimal("37.617300"),
+    is_active: bool = True,
+) -> Listing:
+    listing = Listing(
+        owner_id=owner.id,
+        title=title,
+        description=f"{title} description",
+        price_per_night=price_per_night,
+        max_guests=max_guests,
+        country="Russia",
+        city=city,
+        location_label=city,
+        latitude=latitude,
+        longitude=longitude,
+        contact_name=owner.display_name,
+        is_active=is_active,
+    )
+    session.add(listing)
+    await session.commit()
+    return listing

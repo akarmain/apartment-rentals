@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 
 from pydantic import Field, model_validator
 
@@ -30,9 +31,17 @@ class BookingStatusUpdate(ApiModel):
     cancel_reason: str | None = None
 
 
+class BookingListingRead(ApiModel):
+    id: int
+    title: str
+    location_label: str
+    price_per_night: Decimal
+
+
 class BookingRead(BookingBase):
     id: int
     guest_user_id: int
+    listing: BookingListingRead | None = None
     status: BookingStatus
     owner_comment: str | None = None
     cancel_reason: str | None = None

@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kopeika_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kopeika}
+      POSTGRES_USER: ${POSTGRES_USER:-kopeika}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kopeika}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-kopeika} -d $${POSTGRES_DB:-kopeika}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: kopeika_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kopeika}:${POSTGRES_PASSWORD:-kopeika}@postgres:5432/${POSTGRES_DB:-kopeika}
+      BACKEND_CORS_ORIGINS: https://kopeika.akarmain.ru
+    command: >
+      sh -c "alembic -c alembic.ini upgrade head;
+      python -m app.db.seed;
+      uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.kopeika-api.rule=Host(`kopeika.akarmain.ru`) && (PathPrefix(`/api`) || PathPrefix(`/docs`) || PathPrefix(`/redoc`) || Path(`/openapi.json`))
+      - traefik.http.routers.kopeika-api.entrypoints=websecure
+      - traefik.http.routers.kopeika-api.tls=true
+      - traefik.http.routers.kopeika-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.kopeika-api.priority=100
+      - traefik.http.services.kopeika-api.loadbalancer.server.port=8000
+    networks:
+      - internal
+      - proxy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://kopeika.akarmain.ru/api
+        NEXT_PUBLIC_YANDEX_MAPS_API_KEY: ${NEXT_PUBLIC_YANDEX_MAPS_API_KEY:-}
+    container_name: kopeika_frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: https://kopeika.akarmain.ru/api
+      NEXT_PUBLIC_YANDEX_MAPS_API_KEY: ${NEXT_PUBLIC_YANDEX_MAPS_API_KEY:-}
+    depends_on:
+      - backend
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.kopeika.rule=Host(`kopeika.akarmain.ru`)
+      - traefik.http.routers.kopeika.entrypoints=websecure
+      - traefik.http.routers.kopeika.tls=true
+      - traefik.http.routers.kopeika.tls.certresolver=letsencrypt
+      - traefik.http.routers.kopeika.priority=1
+      - traefik.http.services.kopeika.loadbalancer.server.port=3000
+    networks:
+      - internal
+      - proxy
+
+volumes:
+  postgres_data:
+
+networks:
+  internal:
+  proxy:
+    external: true

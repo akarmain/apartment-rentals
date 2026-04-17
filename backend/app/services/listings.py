@@ -105,8 +105,12 @@ class ListingService:
             setattr(listing, key, value)
 
         if images is not None:
+            listing.images.clear()
+            await self.session.flush()
             listing.images = [ListingImage(**image) for image in images]
         if amenities is not None:
+            listing.amenities.clear()
+            await self.session.flush()
             listing.amenities = [ListingAmenity(**amenity) for amenity in amenities]
 
         await self.session.flush()

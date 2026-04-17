@@ -48,7 +48,7 @@ class BookingService:
         )
 
         booking = Booking(
-            listing_id=listing.id,
+            listing=listing,
             guest_user_id=guest.id,
             start_date=payload.start_date,
             end_date=payload.end_date,
@@ -70,6 +70,7 @@ class BookingService:
 
         await self.session.commit()
         await self.session.refresh(booking)
+        booking.listing = listing
         return booking
 
     async def list_my(self, user: User) -> list[Booking]:
@@ -140,6 +141,7 @@ class BookingService:
 
         await self.session.commit()
         await self.session.refresh(booking)
+        booking.listing = listing
         return booking
 
     async def reject(
@@ -172,6 +174,7 @@ class BookingService:
 
         await self.session.commit()
         await self.session.refresh(booking)
+        booking.listing = listing
         return booking
 
     async def cancel_by_owner(
@@ -205,6 +208,7 @@ class BookingService:
 
         await self.session.commit()
         await self.session.refresh(booking)
+        booking.listing = listing
         return booking
 
     async def cancel_by_user(
@@ -241,6 +245,7 @@ class BookingService:
 
         await self.session.commit()
         await self.session.refresh(booking)
+        booking.listing = listing
         return booking
 
     async def _get_booking_with_listing(self, booking_id: int) -> Booking:
