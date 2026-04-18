@@ -5,6 +5,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { ErrorState, LoadingState } from "@/components/common/states";
 import { formatPrice } from "@/components/listings/listing-card";
+import { Calendar, countNights, formatCalendarDate } from "@/components/ui/calendar";
 import { useCreateBooking, useListing, useMyListings } from "@/lib/api/hooks";
 import type { Listing } from "@/types/api";
 
@@ -93,6 +94,8 @@ function BookingPanel({ listing }: { listing: Listing }) {
   const [createdBookingId, setCreatedBookingId] = useState<number | null>(null);
   const createBooking = useCreateBooking();
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const nights = countNights(form.startDate, form.endDate);
+  const totalPrice = Number(listing.pricePerNight) * nights;
 
   function patch(next: Partial<typeof form>) {
     setForm((current) => ({ ...current, ...next }));
@@ -149,28 +152,30 @@ function BookingPanel({ listing }: { listing: Listing }) {
       {validationError ? <div className="alert-box compact">{validationError}</div> : null}
       {createBooking.isError ? <ErrorState error={createBooking.error} /> : null}
 
-      <div className="coordinate-row">
-        <label className="field">
-          <span>Заезд</span>
-          <input
-            min={today}
-            required
-            type="date"
-            value={form.startDate}
-            onChange={(event) => patch({ startDate: event.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>Выезд</span>
-          <input
-            min={form.startDate || today}
-            required
-            type="date"
-            value={form.endDate}
-            onChange={(event) => patch({ endDate: event.target.value })}
-          />
-        </label>
-      </div>
+      <section className="calendar-section" aria-label="Выбор дат бронирования">
+        <Calendar
+          disabledRanges={listing.unavailableRanges}
+          minDate={today}
+          value={{ from: form.startDate, to: form.endDate }}
+          onChange={(range) => patch({ startDate: range.from, endDate: range.to })}
+          onInvalidSelection={(message) => setValidationError(message || null)}
+        />
+        <div className="calendar-summary">
+          <span>
+            Заезд: <strong>{form.startDate ? formatCalendarDate(form.startDate) : "не выбран"}</strong>
+          </span>
+          <span>
+            Выезд: <strong>{form.endDate ? formatCalendarDate(form.endDate) : "не выбран"}</strong>
+          </span>
+          {nights > 0 ? (
+            <span>
+              {nights} ночи, итого <strong>{formatPrice(String(totalPrice))}</strong>
+            </span>
+          ) : (
+            <span>Выберите дату заезда и дату выезда.</span>
+          )}
+        </div>
+      </section>
 
       <label className="field">
         <span>Гостей</span>

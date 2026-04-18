@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { LocationModal } from "@/components/search/location-modal";
+import { Button } from "@/components/ui/button";
+import { Calendar, countNights, formatCalendarDate } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 
 export type SearchFormState = {
   dateFrom: string;
@@ -26,6 +29,10 @@ export function SearchBar({
   onSubmit: () => void;
 }) {
   const [locationOpen, setLocationOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const nights = countNights(value.dateFrom, value.dateTo);
 
   function patch(next: Partial<SearchFormState>) {
     onChange({ ...value, ...next });
@@ -45,31 +52,65 @@ export function SearchBar({
           onSubmit();
         }}
       >
-        <label className="field">
-          <span>Заезд</span>
-          <input
-            type="date"
-            value={value.dateFrom}
-            onChange={(event) => patch({ dateFrom: event.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>Выезд</span>
-          <input
-            type="date"
-            value={value.dateTo}
-            onChange={(event) => patch({ dateTo: event.target.value })}
-          />
-        </label>
+        <section className="search-calendar-panel" aria-label="Даты проживания">
+          <span className="field-label">Даты проживания</span>
+          <Button
+            className="date-trigger"
+            type="button"
+            variant="outline"
+            onClick={() => setDateOpen((open) => !open)}
+          >
+            <span>
+              {value.dateFrom && value.dateTo
+                ? `${formatCalendarDate(value.dateFrom)} - ${formatCalendarDate(value.dateTo)}`
+                : "Выбрать даты"}
+            </span>
+            {nights > 0 ? <em>{nights} ночи</em> : null}
+          </Button>
+          {dateOpen ? (
+            <div className="search-calendar-popover">
+              <div className="search-calendar-heading">
+                <div>
+                  <span>Заезд и выезд</span>
+                  <strong>
+                    {value.dateFrom && value.dateTo
+                      ? `${formatCalendarDate(value.dateFrom)} - ${formatCalendarDate(value.dateTo)}`
+                      : "Выберите диапазон"}
+                  </strong>
+                </div>
+                <Button type="button" variant="ghost" onClick={() => setDateOpen(false)}>
+                  Готово
+                </Button>
+              </div>
+              <Calendar
+                minDate={today}
+                value={{ from: value.dateFrom, to: value.dateTo }}
+                onChange={(range) => {
+                  patch({ dateFrom: range.from, dateTo: range.to });
+                  if (range.from && range.to) {
+                    setDateOpen(false);
+                  }
+                }}
+                onInvalidSelection={(message) => setDateError(message || null)}
+              />
+            </div>
+          ) : null}
+          {dateError ? <div className="alert-box compact">{dateError}</div> : null}
+        </section>
         <label className="field large">
           <span>Локация</span>
-          <button className="input-button" type="button" onClick={() => setLocationOpen(true)}>
+          <Button
+            className="input-button"
+            type="button"
+            variant="outline"
+            onClick={() => setLocationOpen(true)}
+          >
             {value.locationLabel || "Выбрать на карте"}
-          </button>
+          </Button>
         </label>
         <label className="field">
           <span>Цена от</span>
-          <input
+          <Input
             inputMode="numeric"
             value={value.minPrice}
             onChange={(event) => patch({ minPrice: event.target.value })}
@@ -78,7 +119,7 @@ export function SearchBar({
         </label>
         <label className="field">
           <span>Цена до</span>
-          <input
+          <Input
             inputMode="numeric"
             value={value.maxPrice}
             onChange={(event) => patch({ maxPrice: event.target.value })}
@@ -87,16 +128,16 @@ export function SearchBar({
         </label>
         <label className="field">
           <span>Гости</span>
-          <input
+          <Input
             inputMode="numeric"
             value={value.guests}
             onChange={(event) => patch({ guests: event.target.value })}
             placeholder="2"
           />
         </label>
-        <button className="button search-submit" type="submit">
+        <Button className="search-submit" type="submit">
           Найти
-        </button>
+        </Button>
       </form>
 
       <LocationModal

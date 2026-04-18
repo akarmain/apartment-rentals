@@ -3,16 +3,25 @@
 @tailwind utilities;
 
 :root {
-  --background: #f7f9fb;
-  --foreground: #202124;
-  --muted: #5f6368;
-  --line: #d9dee5;
+  --background: #ffffff;
+  --foreground: #09090b;
+  --muted: #71717a;
+  --line: #e4e4e7;
   --surface: #ffffff;
-  --accent: #d94343;
-  --accent-strong: #b92f2f;
-  --success: #0f766e;
-  --warning: #8a5a00;
-  --danger: #b3261e;
+  --surface-muted: #f4f4f5;
+  --brand: #000000;
+  --brand-hover: #18181b;
+  --accent: #ef4444;
+  --accent-strong: #dc2626;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --ring: rgba(0, 0, 0, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.12),
+    0 8px 10px -6px rgba(0, 0, 0, 0.12);
 }
 
 * {
@@ -54,8 +63,8 @@ button:disabled {
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--line);
-  background: rgba(247, 249, 251, 0.94);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
 }
 
 .app-header-inner {
@@ -79,8 +88,25 @@ button:disabled {
 }
 
 .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 24px;
   font-weight: 800;
+  letter-spacing: 0;
+}
+
+.logo::before {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #ffffff;
+  content: "₽";
+  font-size: 18px;
+  font-weight: 900;
 }
 
 .topbar-nav {
@@ -92,7 +118,7 @@ button:disabled {
 }
 
 .topbar-nav a:hover {
-  color: var(--foreground);
+  color: var(--accent);
 }
 
 .topbar-actions {
@@ -113,6 +139,9 @@ button:disabled {
 .field input,
 .field select,
 .field textarea,
+.ui-input,
+.ui-select,
+.ui-textarea,
 .input-button {
   width: 100%;
   min-width: 0;
@@ -121,6 +150,37 @@ button:disabled {
   background: #ffffff;
   padding: 11px 12px;
   color: var(--foreground);
+  outline: none;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.ui-input:focus,
+.ui-select:focus,
+.ui-textarea:focus,
+.input-button:focus-visible {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.ui-select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 36px;
 }
 
 .field textarea {
@@ -128,37 +188,103 @@ button:disabled {
 }
 
 .input-button {
+  justify-content: start;
   text-align: left;
   cursor: pointer;
 }
 
-.button {
+.button,
+.ui-button {
   display: inline-flex;
   min-height: 42px;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--brand);
   color: #ffffff;
   padding: 10px 16px;
   font-weight: 700;
   cursor: pointer;
+  line-height: 1;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
-.button:hover {
-  background: var(--accent-strong);
+.button:hover,
+.ui-button-default:hover {
+  background: var(--brand-hover);
 }
 
-.button.secondary {
+.button:focus-visible,
+.ui-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.button.secondary,
+.ui-button-secondary,
+.ui-button-outline {
   border-color: var(--line);
   background: var(--surface);
   color: var(--foreground);
 }
 
 .button.secondary:hover,
+.button.secondary.active,
+.ui-button-secondary:hover,
+.ui-button-outline:hover {
+  border-color: #d4d4d8;
+  background: var(--surface-muted);
+}
+
 .button.secondary.active {
-  background: #eef2f6;
+  border-color: var(--brand);
+}
+
+.ui-button-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.ui-button-ghost:hover {
+  background: var(--surface-muted);
+}
+
+.ui-button-destructive {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.ui-button-destructive:hover {
+  background: #b91c1c;
+}
+
+.ui-button-size-sm {
+  min-height: 34px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.ui-button-size-default {
+  min-height: 42px;
+  padding: 10px 16px;
+}
+
+.ui-button-size-lg {
+  min-height: 48px;
+  padding: 12px 18px;
+}
+
+.ui-button-size-icon {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
 }
 
 .icon-button {
@@ -181,7 +307,7 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 18px 42px rgba(32, 33, 36, 0.16);
+  box-shadow: var(--shadow-xl);
   padding: 12px;
 }
 
@@ -226,8 +352,8 @@ button:disabled {
 }
 
 .notification-item.unread {
-  border-color: var(--success);
-  background: #eef8f6;
+  border-color: #fecaca;
+  background: #fef2f2;
 }
 
 .notification-item span {
@@ -251,6 +377,7 @@ button:disabled {
   border-radius: 8px;
   background: var(--surface);
   padding: 24px;
+  box-shadow: var(--shadow-sm);
 }
 
 .search-intro {
@@ -263,6 +390,7 @@ button:disabled {
   margin: 0;
   font-size: 36px;
   line-height: 1.1;
+  letter-spacing: 0;
 }
 
 .search-intro p,
@@ -278,6 +406,78 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 12px;
+}
+
+.search-calendar-panel {
+  display: grid;
+  position: relative;
+  grid-column: span 2;
+  gap: 6px;
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.date-trigger {
+  justify-content: space-between;
+  min-height: 42px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.date-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-trigger em {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.search-calendar-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 10px);
+  left: 0;
+  display: grid;
+  width: min(380px, calc(100vw - 32px));
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 14px;
+  box-shadow: var(--shadow-xl);
+}
+
+.search-calendar-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.search-calendar-heading div {
+  display: grid;
+  gap: 4px;
+}
+
+.search-calendar-heading span,
+.search-calendar-heading em {
+  color: var(--muted);
+  font-size: 13px;
+  font-style: normal;
+}
+
+.search-calendar-heading strong {
+  color: var(--foreground);
+  font-size: 15px;
 }
 
 .field {
@@ -347,6 +547,17 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    box-shadow 160ms ease,
+    transform 160ms ease,
+    border-color 160ms ease;
+}
+
+.listing-card:hover {
+  border-color: #d4d4d8;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 
 .listing-card.list-card {
@@ -399,13 +610,17 @@ button:disabled {
 
 .badge,
 .tag {
-  background: #e8f4f2;
-  color: var(--success);
+  background: var(--surface-muted);
+  color: var(--foreground);
 }
 
 .listing-card h3 {
   margin: 0;
   font-size: 18px;
+}
+
+.listing-card h3:hover {
+  color: var(--accent);
 }
 
 .listing-card p {
@@ -424,7 +639,7 @@ button:disabled {
   z-index: 40;
   display: grid;
   place-items: center;
-  background: rgba(32, 33, 36, 0.48);
+  background: rgba(0, 0, 0, 0.48);
   padding: 20px;
 }
 
@@ -435,6 +650,7 @@ button:disabled {
   border-radius: 8px;
   background: var(--surface);
   padding: 20px;
+  box-shadow: var(--shadow-xl);
 }
 
 .modal-heading,
@@ -474,14 +690,29 @@ button:disabled {
 }
 
 .map-surface {
+  position: relative;
   display: grid;
   min-height: 360px;
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #edf1f5;
+  background: var(--surface-muted);
   color: var(--muted);
+}
+
+.map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map-message {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 8px 10px;
+  box-shadow: var(--shadow-sm);
 }
 
 .modal-actions {
@@ -498,6 +729,7 @@ button:disabled {
   border-radius: 8px;
   background: var(--surface);
   padding: 18px;
+  box-shadow: var(--shadow-sm);
 }
 
 .state-box h2,
@@ -507,7 +739,7 @@ button:disabled {
 
 .alert-box {
   border-color: #f1b8b4;
-  background: #fff4f3;
+  background: #fef2f2;
   color: var(--danger);
 }
 
@@ -516,8 +748,8 @@ button:disabled {
 }
 
 .success-box {
-  border-color: #a9d7cd;
-  background: #eef8f6;
+  border-color: #bbf7d0;
+  background: #f0fdf4;
   color: var(--success);
 }
 
@@ -529,7 +761,7 @@ button:disabled {
 .skeleton-image {
   overflow: hidden;
   border-radius: 8px;
-  background: linear-gradient(90deg, #e8edf2, #f8fafc, #e8edf2);
+  background: linear-gradient(90deg, #f4f4f5, #ffffff, #f4f4f5);
   background-size: 220% 100%;
   animation: shimmer 1.4s infinite;
 }
@@ -592,6 +824,113 @@ button:disabled {
   margin: 0;
 }
 
+.calendar-section {
+  display: grid;
+  gap: 12px;
+}
+
+.ui-calendar {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 12px;
+}
+
+.ui-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ui-calendar-header strong {
+  color: var(--foreground);
+  font-size: 15px;
+}
+
+.ui-calendar-weekdays,
+.ui-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ui-calendar-weekdays span {
+  display: grid;
+  min-height: 28px;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ui-calendar-day {
+  display: grid;
+  min-width: 0;
+  min-height: 36px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.ui-calendar-day:hover:not(:disabled) {
+  border-color: #d4d4d8;
+  background: #f4f4f5;
+}
+
+.ui-calendar-day.outside {
+  color: #a1a1aa;
+}
+
+.ui-calendar-day.in-range {
+  border-radius: 4px;
+  background: #e4e4e7;
+  color: var(--foreground);
+}
+
+.ui-calendar-day.range-start,
+.ui-calendar-day.range-end {
+  border-color: #09090b;
+  background: #09090b;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.ui-calendar-day.disabled,
+.ui-calendar-day:disabled {
+  border-color: #e4e4e7;
+  background: #f4f4f5;
+  color: #a1a1aa;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.calendar-summary {
+  display: grid;
+  gap: 6px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  padding: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.calendar-summary strong {
+  color: var(--foreground);
+}
+
 .form-panel {
   margin-top: 18px;
 }
@@ -604,9 +943,10 @@ button:disabled {
 .upload-section {
   display: grid;
   gap: 14px;
-  border: 1px dashed var(--line);
+  border: 1px dashed #d4d4d8;
   border-radius: 8px;
   padding: 16px;
+  background: #fafafa;
 }
 
 .upload-section h2,
@@ -620,14 +960,38 @@ button:disabled {
 
 .file-drop {
   display: grid;
-  min-height: 86px;
+  min-height: 132px;
   place-items: center;
-  border: 1px solid var(--line);
+  border: 1px dashed #c7c7cc;
   border-radius: 8px;
-  background: #f7f9fb;
+  background: #ffffff;
   color: var(--foreground);
   cursor: pointer;
   font-weight: 700;
+  padding: 18px;
+  text-align: center;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.file-drop.drag-active {
+  border-color: var(--brand);
+  background: var(--surface-muted);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.file-drop-content {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.file-drop-content span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .file-drop input {
@@ -641,10 +1005,40 @@ button:disabled {
 }
 
 .image-preview {
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.image-preview:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.image-preview.dragging {
+  opacity: 0.56;
+  transform: scale(0.98);
+}
+
+.image-preview.drag-over {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.image-preview.uploading {
+  border-color: #b8c7d8;
+}
+
+.image-preview.error {
+  border-color: #f1b8b4;
 }
 
 .image-preview img {
@@ -654,20 +1048,90 @@ button:disabled {
   object-fit: cover;
 }
 
-.image-preview div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.image-preview-body {
+  display: grid;
   gap: 8px;
   padding: 10px;
 }
 
-.image-preview button {
-  border: 0;
-  background: transparent;
+.image-preview-body div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.image-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.image-status.uploading {
+  color: var(--warning);
+}
+
+.image-status.error {
   color: var(--danger);
+}
+
+.image-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.image-preview-actions button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
   cursor: pointer;
   font-weight: 700;
+  padding: 6px 8px;
+}
+
+.image-preview-actions button:hover {
+  background: var(--surface-muted);
+}
+
+.drag-hint {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.image-remove-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  opacity: 0;
+  padding: 0;
+  transition:
+    background-color 160ms ease,
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.image-preview:hover .image-remove-button,
+.image-remove-button:focus-visible {
+  opacity: 1;
+}
+
+.image-remove-button:hover {
+  background: var(--danger);
+  transform: scale(1.05);
 }
 
 .tabs-row {
@@ -862,6 +1326,10 @@ button:disabled {
     grid-column: span 2;
   }
 
+  .search-calendar-panel {
+    grid-column: span 2;
+  }
+
   .listing-card.list-card,
   .location-layout,
   .detail-layout,
@@ -909,6 +1377,21 @@ button:disabled {
 
   .field.large {
     grid-column: span 1;
+  }
+
+  .search-calendar-panel {
+    grid-column: span 1;
+  }
+
+  .search-calendar-popover {
+    position: static;
+    width: 100%;
+    box-shadow: var(--shadow-md);
+  }
+
+  .search-calendar-heading {
+    align-items: start;
+    flex-direction: column;
   }
 
   .topbar-actions {

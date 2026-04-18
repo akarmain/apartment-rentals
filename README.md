@@ -91,6 +91,24 @@ python -m app.db.seed
 
 Seed идемпотентен для тестовых аккаунтов `new_0`, `new_1`, `data_0`, `data_1`: повторный запуск обновляет demo-данные и не создает дубли аккаунтов.
 
+Дополнительный seed московских комнат для `data_1` загружает фотографии из локального архива в S3-compatible storage и создает реалистичные объявления без дублей:
+
+```bash
+cd backend
+source .venv/bin/activate
+python -m app.db.seed_moscow_rooms
+```
+
+По умолчанию используются фотографии из `/Users/akarmain/Desktop/архив фоток квартир`. Для запуска нужны заполненные S3-переменные в корневом `.env`.
+
+Чтобы переписать demo-данные на русские, сделать аккаунты и объявления правдоподобными и добавить прошедшие бронирования:
+
+```bash
+cd backend
+source .venv/bin/activate
+python -m app.db.russify_demo_data
+```
+
 ## Backend Dev
 
 ```bash

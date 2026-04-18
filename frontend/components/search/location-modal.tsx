@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 
 import { getFrontendConfig } from "@/lib/config";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 type LocationDraft = {
   locationLabel: string;
@@ -13,9 +17,16 @@ type LocationDraft = {
 
 type YandexMapApi = {
   ready: (callback: () => void) => void;
-  Map: new (element: HTMLElement, options: unknown) => unknown;
+  Map: new (element: HTMLElement, options: unknown) => YandexMapInstance;
   Placemark: new (coords: number[], properties?: unknown, options?: unknown) => unknown;
   Circle: new (coords: [number[], number], properties?: unknown, options?: unknown) => unknown;
+};
+
+type YandexMapInstance = {
+  geoObjects: { add: (object: unknown) => void; removeAll: () => void };
+  events: { add: (name: string, callback: (event: unknown) => void) => void };
+  setCenter?: (coords: number[]) => void;
+  destroy: () => void;
 };
 
 declare global {
@@ -35,60 +46,99 @@ export function LocationModal({
   onClose: () => void;
   onApply: (value: LocationDraft) => void;
 }) {
-  const [draft, setDraft] = useState<LocationDraft>(value);
+  const [draft, setDraft] = useState<LocationDraft>(() => normalizeLocationDraft(value));
   const [mapError, setMapError] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<YandexMapInstance | null>(null);
+  const draftRef = useRef<LocationDraft>(value);
 
   useEffect(() => {
-    setDraft(value);
+    setDraft(normalizeLocationDraft(value));
   }, [value, open]);
 
   useEffect(() => {
-    if (!open) return;
+    draftRef.current = draft;
+  }, [draft]);
+
+  useEffect(() => {
+    if (!open) {
+      destroyMap(mapInstanceRef, mapRef);
+      setMapReady(false);
+      return;
+    }
+
     const { yandexMapsApiKey } = getFrontendConfig();
+    setMapError(null);
+
     if (!yandexMapsApiKey) {
+      destroyMap(mapInstanceRef, mapRef);
+      setMapReady(false);
       setMapError("Ключ Яндекс.Карт не задан. Введите координаты вручную.");
       return;
     }
 
+    let canceled = false;
+
     loadYandexMaps(yandexMapsApiKey)
       .then(() => {
-        if (!mapRef.current || !window.ymaps) return;
+        if (!mapRef.current || !window.ymaps || canceled) return;
         window.ymaps.ready(() => {
           const ymaps = window.ymaps;
-          if (!mapRef.current || !ymaps) return;
-          const lat = Number(draft.latitude || 55.751244);
-          const lng = Number(draft.longitude || 37.618423);
-          const radiusMeters = Number(draft.radiusKm || 5) * 1000;
+          if (!mapRef.current || !ymaps || canceled || mapInstanceRef.current) return;
+          const coords = coordsFromDraft(draftRef.current, true) ?? DEFAULT_COORDS;
+          const radiusMeters = radiusFromDraft(draftRef.current);
+          mapRef.current.innerHTML = "";
           const map = new ymaps.Map(mapRef.current, {
-            center: [lat, lng],
+            center: coords,
             zoom: 11,
             controls: ["zoomControl"],
-          }) as {
-            geoObjects: { add: (object: unknown) => void; removeAll: () => void };
-            events: { add: (name: string, callback: (event: unknown) => void) => void };
-          };
+          });
 
-          const renderPoint = (coords: number[]) => {
-            map.geoObjects.removeAll();
-            map.geoObjects.add(new ymaps.Placemark(coords));
-            map.geoObjects.add(new ymaps.Circle([coords, radiusMeters]));
-          };
-
-          renderPoint([lat, lng]);
           map.events.add("click", (event: unknown) => {
-            const coords = (event as { get: (key: string) => number[] }).get("coords");
+            const nextCoords = (event as { get: (key: string) => number[] }).get("coords");
             setDraft((current) => ({
               ...current,
-              latitude: coords[0].toFixed(6),
-              longitude: coords[1].toFixed(6),
+              latitude: nextCoords[0].toFixed(6),
+              longitude: nextCoords[1].toFixed(6),
             }));
-            renderPoint(coords);
           });
+
+          mapInstanceRef.current = map;
+          renderMapPoint({ map, ymaps, coords, radiusMeters });
+          setMapReady(true);
         });
       })
-      .catch(() => setMapError("Карта не загрузилась. Введите координаты вручную."));
-  }, [draft.latitude, draft.longitude, draft.radiusKm, open]);
+      .catch(() => {
+        if (!canceled) {
+          destroyMap(mapInstanceRef, mapRef);
+          setMapReady(false);
+          setMapError("Карта не загрузилась. Введите координаты вручную.");
+        }
+      });
+
+    return () => {
+      canceled = true;
+      destroyMap(mapInstanceRef, mapRef);
+      setMapReady(false);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const ymaps = window.ymaps;
+    const map = mapInstanceRef.current;
+    if (!open || !mapReady || !ymaps || !map) return;
+
+    const coords = coordsFromDraft(draft, false);
+    if (!coords) return;
+
+    renderMapPoint({
+      map,
+      ymaps,
+      coords,
+      radiusMeters: radiusFromDraft(draft),
+    });
+  }, [draft.latitude, draft.longitude, draft.radiusKm, mapReady, open, draft]);
 
   if (!open) return null;
 
@@ -97,26 +147,16 @@ export function LocationModal({
       <div className="modal-panel">
         <div className="modal-heading">
           <h2>Место поиска</h2>
-          <button className="icon-button" type="button" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Закрыть
-          </button>
+          </Button>
         </div>
 
         <div className="location-layout">
           <div className="location-fields">
             <label className="field">
-              <span>Город или адрес</span>
-              <input
-                value={draft.locationLabel}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, locationLabel: event.target.value }))
-                }
-                placeholder="Москва, Таганский район"
-              />
-            </label>
-            <label className="field">
               <span>Радиус</span>
-              <select
+              <Select
                 value={draft.radiusKm}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, radiusKm: event.target.value }))
@@ -127,12 +167,12 @@ export function LocationModal({
                     {radius} км
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <div className="coordinate-row">
               <label className="field">
                 <span>Широта</span>
-                <input
+                <Input
                   value={draft.latitude}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, latitude: event.target.value }))
@@ -142,7 +182,7 @@ export function LocationModal({
               </label>
               <label className="field">
                 <span>Долгота</span>
-                <input
+                <Input
                   value={draft.longitude}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, longitude: event.target.value }))
@@ -153,29 +193,112 @@ export function LocationModal({
             </div>
             {mapError ? <div className="alert-box compact">{mapError}</div> : null}
           </div>
-          <div className="map-surface" ref={mapRef}>
-            {mapError ? <span>Ручной ввод координат</span> : <span>Загрузка карты</span>}
+          <div className="map-surface">
+            <div className="map-canvas" ref={mapRef} />
+            {mapError ? <span className="map-message">Ручной ввод координат</span> : null}
+            {!mapError && !mapReady ? <span className="map-message">Загрузка карты</span> : null}
           </div>
         </div>
 
         <div className="modal-actions">
-          <button className="button secondary" type="button" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Отмена
-          </button>
-          <button
-            className="button"
+          </Button>
+          <Button
             type="button"
             onClick={() => {
-              onApply(draft);
+              onApply(normalizeLocationDraft(draft));
               onClose();
             }}
           >
             Показать объявления
-          </button>
+          </Button>
         </div>
       </div>
     </div>
   );
+}
+
+const DEFAULT_COORDS = [55.751244, 37.618423];
+const DEFAULT_LOCATION_LABEL = "Москва";
+
+function normalizeLocationDraft(draft: LocationDraft): LocationDraft {
+  const coords = coordsFromDraft(draft, true) ?? DEFAULT_COORDS;
+  const shouldUseDefault = shouldUseDefaultCoords(draft);
+
+  return {
+    locationLabel:
+      draft.locationLabel.trim() || (shouldUseDefault ? DEFAULT_LOCATION_LABEL : draft.locationLabel),
+    latitude: coords[0].toFixed(6),
+    longitude: coords[1].toFixed(6),
+    radiusKm: draft.radiusKm.trim() || "5",
+  };
+}
+
+function coordsFromDraft(draft: LocationDraft, allowFallback: boolean) {
+  const hasLat = draft.latitude.trim() !== "";
+  const hasLng = draft.longitude.trim() !== "";
+  const lat = Number(draft.latitude);
+  const lng = Number(draft.longitude);
+
+  if (Number.isFinite(lat) && Number.isFinite(lng) && !isNullIsland(lat, lng)) {
+    return [lat, lng];
+  }
+
+  if (allowFallback && (!hasLat || !hasLng || isNullIsland(lat, lng))) {
+    return DEFAULT_COORDS;
+  }
+
+  return null;
+}
+
+function shouldUseDefaultCoords(draft: LocationDraft) {
+  const lat = Number(draft.latitude);
+  const lng = Number(draft.longitude);
+  return (
+    !draft.latitude.trim() ||
+    !draft.longitude.trim() ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    isNullIsland(lat, lng)
+  );
+}
+
+function isNullIsland(lat: number, lng: number) {
+  return Math.abs(lat) < 0.000001 && Math.abs(lng) < 0.000001;
+}
+
+function radiusFromDraft(draft: LocationDraft) {
+  const radiusKm = Number(draft.radiusKm);
+  return (Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : 5) * 1000;
+}
+
+function renderMapPoint({
+  map,
+  ymaps,
+  coords,
+  radiusMeters,
+}: {
+  map: YandexMapInstance;
+  ymaps: YandexMapApi;
+  coords: number[];
+  radiusMeters: number;
+}) {
+  map.geoObjects.removeAll();
+  map.geoObjects.add(new ymaps.Placemark(coords));
+  map.geoObjects.add(new ymaps.Circle([coords, radiusMeters]));
+  map.setCenter?.(coords);
+}
+
+function destroyMap(
+  mapInstanceRef: MutableRefObject<YandexMapInstance | null>,
+  mapRef: MutableRefObject<HTMLDivElement | null>,
+) {
+  mapInstanceRef.current?.destroy();
+  mapInstanceRef.current = null;
+  if (mapRef.current) {
+    mapRef.current.innerHTML = "";
+  }
 }
 
 function loadYandexMaps(apiKey: string) {

@@ -1,11 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent, FormEvent } from "react";
 
 import { ErrorState } from "@/components/common/states";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useUploadListingImage } from "@/lib/api/hooks";
 import type { Listing, ListingFormPayload, UploadedImage } from "@/types/api";
+
+type ImageItem = {
+  id: string;
+  previewUrl: string;
+  imageUrl: string | null;
+  s3Key: string | null;
+  sortOrder: number;
+  isCover: boolean;
+  status: "uploading" | "uploaded" | "error";
+  fileName?: string;
+  file?: File;
+  objectUrl?: string;
+  error?: string;
+};
 
 type ListingFormState = {
   title: string;
@@ -57,10 +74,25 @@ export function ListingForm({
   onSubmit: (payload: ListingFormPayload) => void;
 }) {
   const [form, setForm] = useState<ListingFormState>(emptyForm);
-  const [images, setImages] = useState<UploadedImage[]>([]);
+  const [images, setImages] = useState<ImageItem[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  const [fileDragActive, setFileDragActive] = useState(false);
+  const [draggedImageId, setDraggedImageId] = useState<string | null>(null);
+  const [dragOverImageId, setDragOverImageId] = useState<string | null>(null);
   const uploadImage = useUploadListingImage();
+  const imagesRef = useRef<ImageItem[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  useEffect(() => {
+    return () => {
+      imagesRef.current.forEach((image) => revokePreview(image));
+    };
+  }, []);
 
   useEffect(() => {
     if (!listing) return;
@@ -81,26 +113,35 @@ export function ListingForm({
       contactEmail: listing.contactEmail ?? "",
       amenities: listing.amenities.map((amenity) => amenity.amenityName).join(", "),
     });
-    setImages(
-      listing.images.map((image) => ({
+    setImages((current) => {
+      current.forEach((image) => revokePreview(image));
+      return listing.images.map((image) => ({
+        id: image.s3Key,
+        previewUrl: image.imageUrl,
         imageUrl: image.imageUrl,
         s3Key: image.s3Key,
         sortOrder: image.sortOrder,
         isCover: image.isCover,
-      })),
-    );
+        status: "uploaded",
+      }));
+    });
   }, [listing]);
 
-  const isBusy = isSubmitting || uploadImage.isPending;
+  const hasUploadingImages = images.some((image) => image.status === "uploading");
+  const isBusy = isSubmitting || hasUploadingImages;
 
-  const previewImages = useMemo(
+  const previewImages = useMemo(() => normalizeImageOrder(images), [images]);
+  const uploadedImages = useMemo(
     () =>
-      images.map((image, index) => ({
-        ...image,
-        sortOrder: index,
-        isCover: index === 0,
-      })),
-    [images],
+      previewImages
+        .filter((image) => image.status === "uploaded" && image.imageUrl && image.s3Key)
+        .map<UploadedImage>((image, index) => ({
+          imageUrl: image.imageUrl ?? "",
+          s3Key: image.s3Key ?? "",
+          sortOrder: index,
+          isCover: index === 0,
+        })),
+    [previewImages],
   );
 
   function patch(next: Partial<ListingFormState>) {
@@ -111,7 +152,6 @@ export function ListingForm({
     if (!files?.length) return;
 
     setUploadErrors([]);
-    const uploaded: UploadedImage[] = [];
     const errors: string[] = [];
 
     for (const file of Array.from(files)) {
@@ -120,31 +160,121 @@ export function ListingForm({
         continue;
       }
 
-      try {
-        const result = await uploadImage.mutateAsync(file);
-        uploaded.push({
-          imageUrl: result.imageUrl,
-          s3Key: result.s3Key,
-          sortOrder: images.length + uploaded.length,
-          isCover: images.length + uploaded.length === 0,
-        });
-      } catch (uploadError) {
-        errors.push(
-          `${file.name}: ${
-            uploadError instanceof Error ? uploadError.message : "не удалось загрузить"
-          }`,
-        );
-      }
+      const item = createUploadingImage(file);
+      setImages((current) => normalizeImageOrder([...current, item]));
+      void uploadSingleImage(item);
     }
 
-    if (uploaded.length) {
-      setImages((current) => [...current, ...uploaded]);
-    }
     setUploadErrors(errors);
   }
 
-  function removeImage(s3Key: string) {
-    setImages((current) => current.filter((image) => image.s3Key !== s3Key));
+  function handleFileDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setFileDragActive(false);
+    void handleFiles(event.dataTransfer.files);
+  }
+
+  async function uploadSingleImage(image: ImageItem) {
+    if (!image.file) return;
+
+    try {
+      const result = await uploadImage.mutateAsync(image.file);
+      setImages((current) =>
+        normalizeImageOrder(
+          current.map((item) =>
+            item.id === image.id
+              ? {
+                  ...item,
+                  imageUrl: result.imageUrl,
+                  s3Key: result.s3Key,
+                  status: "uploaded",
+                  error: undefined,
+                }
+              : item,
+          ),
+        ),
+      );
+    } catch (uploadError) {
+      const message = uploadError instanceof Error ? uploadError.message : "не удалось загрузить";
+      setImages((current) =>
+        normalizeImageOrder(
+          current.map((item) =>
+            item.id === image.id ? { ...item, status: "error", error: message } : item,
+          ),
+        ),
+      );
+      setUploadErrors((current) => [...current, `${image.fileName ?? "Файл"}: ${message}`]);
+    }
+  }
+
+  function retryUpload(image: ImageItem) {
+    if (!image.file) return;
+    setUploadErrors((current) => current.filter((item) => !item.startsWith(`${image.fileName}:`)));
+    setImages((current) =>
+      normalizeImageOrder(
+        current.map((item) =>
+          item.id === image.id ? { ...item, status: "uploading", error: undefined } : item,
+        ),
+      ),
+    );
+    void uploadSingleImage({ ...image, status: "uploading", error: undefined });
+  }
+
+  function removeImage(id: string) {
+    setImages((current) => {
+      const removed = current.find((image) => image.id === id);
+      if (removed) {
+        revokePreview(removed);
+      }
+      return normalizeImageOrder(current.filter((image) => image.id !== id));
+    });
+  }
+
+  function moveImage(id: string, direction: -1 | 1) {
+    setImages((current) => {
+      const index = current.findIndex((image) => image.id === id);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) {
+        return current;
+      }
+
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return normalizeImageOrder(next);
+    });
+  }
+
+  function reorderImage(activeId: string, overId: string) {
+    if (activeId === overId) return;
+
+    setImages((current) => {
+      const activeIndex = current.findIndex((image) => image.id === activeId);
+      const overIndex = current.findIndex((image) => image.id === overId);
+      if (activeIndex < 0 || overIndex < 0) return current;
+
+      const next = [...current];
+      const [active] = next.splice(activeIndex, 1);
+      next.splice(overIndex, 0, active);
+      return normalizeImageOrder(next);
+    });
+  }
+
+  function handleImageDrop(event: DragEvent<HTMLDivElement>, overId: string) {
+    event.preventDefault();
+    const activeId = draggedImageId ?? event.dataTransfer.getData("text/plain");
+    if (activeId) {
+      reorderImage(activeId, overId);
+    }
+    setDraggedImageId(null);
+    setDragOverImageId(null);
+  }
+
+  function makeCover(id: string) {
+    setImages((current) => {
+      const selected = current.find((image) => image.id === id);
+      if (!selected) return current;
+      return normalizeImageOrder([selected, ...current.filter((image) => image.id !== id)]);
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -172,7 +302,7 @@ export function ListingForm({
       contactPhone: form.contactPhone.trim() || undefined,
       contactEmail: form.contactEmail.trim() || undefined,
       isActive: listing?.isActive ?? true,
-      images: previewImages,
+      images: uploadedImages,
       amenities: form.amenities
         .split(",")
         .map((amenity) => amenity.trim())
@@ -196,7 +326,7 @@ export function ListingForm({
 
       <label className="field large">
         <span>Название</span>
-        <input
+        <Input
           required
           value={form.title}
           onChange={(event) => patch({ title: event.target.value })}
@@ -204,7 +334,7 @@ export function ListingForm({
       </label>
       <label className="field large">
         <span>Описание</span>
-        <textarea
+        <Textarea
           required
           value={form.description}
           onChange={(event) => patch({ description: event.target.value })}
@@ -215,7 +345,7 @@ export function ListingForm({
       <div className="form-grid">
         <label className="field">
           <span>Цена за сутки</span>
-          <input
+          <Input
             required
             inputMode="numeric"
             value={form.pricePerNight}
@@ -224,7 +354,7 @@ export function ListingForm({
         </label>
         <label className="field">
           <span>Гостей</span>
-          <input
+          <Input
             required
             inputMode="numeric"
             value={form.maxGuests}
@@ -236,11 +366,11 @@ export function ListingForm({
       <div className="form-grid">
         <label className="field">
           <span>Страна</span>
-          <input value={form.country} onChange={(event) => patch({ country: event.target.value })} />
+          <Input value={form.country} onChange={(event) => patch({ country: event.target.value })} />
         </label>
         <label className="field">
           <span>Город</span>
-          <input
+          <Input
             required
             value={form.city}
             onChange={(event) => patch({ city: event.target.value })}
@@ -251,14 +381,14 @@ export function ListingForm({
       <div className="form-grid">
         <label className="field">
           <span>Район</span>
-          <input
+          <Input
             value={form.district}
             onChange={(event) => patch({ district: event.target.value })}
           />
         </label>
         <label className="field">
           <span>Адрес</span>
-          <input
+          <Input
             value={form.addressLine}
             onChange={(event) => patch({ addressLine: event.target.value })}
           />
@@ -267,7 +397,7 @@ export function ListingForm({
 
       <label className="field large">
         <span>Название локации</span>
-        <input
+        <Input
           required
           value={form.locationLabel}
           onChange={(event) => patch({ locationLabel: event.target.value })}
@@ -277,14 +407,14 @@ export function ListingForm({
       <div className="form-grid">
         <label className="field">
           <span>Широта</span>
-          <input
+          <Input
             value={form.latitude}
             onChange={(event) => patch({ latitude: event.target.value })}
           />
         </label>
         <label className="field">
           <span>Долгота</span>
-          <input
+          <Input
             value={form.longitude}
             onChange={(event) => patch({ longitude: event.target.value })}
           />
@@ -294,7 +424,7 @@ export function ListingForm({
       <div className="form-grid">
         <label className="field">
           <span>Контакт</span>
-          <input
+          <Input
             required
             value={form.contactName}
             onChange={(event) => patch({ contactName: event.target.value })}
@@ -302,7 +432,7 @@ export function ListingForm({
         </label>
         <label className="field">
           <span>Телефон</span>
-          <input
+          <Input
             value={form.contactPhone}
             onChange={(event) => patch({ contactPhone: event.target.value })}
           />
@@ -311,7 +441,7 @@ export function ListingForm({
 
       <label className="field large">
         <span>Email</span>
-        <input
+        <Input
           value={form.contactEmail}
           onChange={(event) => patch({ contactEmail: event.target.value })}
         />
@@ -320,27 +450,111 @@ export function ListingForm({
       <section className="upload-section">
         <div>
           <h2>Фотографии</h2>
-          <p>Можно загрузить несколько изображений. Первое станет обложкой.</p>
+          <p>Добавьте фото, затем перетащите карточки в нужном порядке. Первое фото станет обложкой.</p>
         </div>
-        <label className="file-drop">
-          <span>{uploadImage.isPending ? "Загрузка..." : "Выбрать изображения"}</span>
+        <div
+          className={`file-drop ${fileDragActive ? "drag-active" : ""}`}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setFileDragActive(true);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setFileDragActive(true);
+          }}
+          onDragLeave={() => setFileDragActive(false)}
+          onDrop={handleFileDrop}
+        >
+          <div className="file-drop-content">
+            <strong>Перетащите изображения сюда</strong>
+            <span>JPG, PNG или WEBP. Загрузка начнется сразу после выбора.</span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploadImage.isPending ? "Загрузка..." : "Добавить фотографии"}
+            </Button>
+          </div>
           <input
             accept="image/*"
+            ref={fileInputRef}
             multiple
             type="file"
-            onChange={(event) => void handleFiles(event.target.files)}
+            onChange={(event) => {
+              void handleFiles(event.target.files);
+              event.currentTarget.value = "";
+            }}
           />
-        </label>
+        </div>
         {previewImages.length ? (
           <div className="image-preview-grid">
             {previewImages.map((image, index) => (
-              <div className="image-preview" key={image.s3Key}>
-                <img src={image.imageUrl} alt={`Фото ${index + 1}`} />
-                <div>
-                  <span>{index === 0 ? "Обложка" : `Фото ${index + 1}`}</span>
-                  <button type="button" onClick={() => removeImage(image.s3Key)}>
-                    Удалить
-                  </button>
+              <div
+                className={`image-preview ${image.status} ${
+                  draggedImageId === image.id ? "dragging" : ""
+                } ${dragOverImageId === image.id ? "drag-over" : ""}`}
+                draggable
+                key={image.id}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", image.id);
+                  setDraggedImageId(image.id);
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  setDragOverImageId(image.id);
+                }}
+                onDrop={(event) => handleImageDrop(event, image.id)}
+                onDragEnd={() => {
+                  setDraggedImageId(null);
+                  setDragOverImageId(null);
+                }}
+              >
+                <button
+                  className="image-remove-button"
+                  type="button"
+                  aria-label={`Удалить ${image.fileName ?? `фото ${index + 1}`}`}
+                  onClick={() => removeImage(image.id)}
+                >
+                  ×
+                </button>
+                <img src={image.previewUrl} alt={image.fileName ?? `Фото ${index + 1}`} />
+                <div className="image-preview-body">
+                  <div>
+                    <strong>{index === 0 ? "Обложка" : `Фото ${index + 1}`}</strong>
+                    <span className={`image-status ${image.status}`}>
+                      {imageStatusLabel(image)}
+                    </span>
+                  </div>
+                  <div className="image-preview-actions">
+                    <span className="drag-hint">Перетащите для порядка</span>
+                    <button disabled={index === 0} type="button" onClick={() => makeCover(image.id)}>
+                      Обложка
+                    </button>
+                    {image.status === "error" && image.file ? (
+                      <button type="button" onClick={() => retryUpload(image)}>
+                        Повторить
+                      </button>
+                    ) : null}
+                    <button
+                      aria-label="Поднять выше"
+                      disabled={index === 0}
+                      type="button"
+                      onClick={() => moveImage(image.id, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      aria-label="Опустить ниже"
+                      disabled={index === previewImages.length - 1}
+                      type="button"
+                      onClick={() => moveImage(image.id, 1)}
+                    >
+                      ↓
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -352,18 +566,62 @@ export function ListingForm({
 
       <label className="field large">
         <span>Удобства через запятую</span>
-        <input
+        <Input
           value={form.amenities}
           onChange={(event) => patch({ amenities: event.target.value })}
           placeholder="Wi-Fi, кухня, парковка"
         />
       </label>
 
-      <button className="button" type="submit" disabled={isBusy}>
-        {isBusy ? "Сохранение..." : submitLabel}
-      </button>
+      <Button type="submit" disabled={isBusy}>
+        {hasUploadingImages ? "Загрузка фото..." : isSubmitting ? "Сохранение..." : submitLabel}
+      </Button>
     </form>
   );
+}
+
+function createUploadingImage(file: File): ImageItem {
+  const objectUrl = URL.createObjectURL(file);
+
+  return {
+    id: createImageId(),
+    previewUrl: objectUrl,
+    imageUrl: null,
+    s3Key: null,
+    sortOrder: 0,
+    isCover: false,
+    status: "uploading",
+    fileName: file.name,
+    file,
+    objectUrl,
+  };
+}
+
+function normalizeImageOrder(images: ImageItem[]) {
+  return images.map((image, index) => ({
+    ...image,
+    sortOrder: index,
+    isCover: index === 0,
+  }));
+}
+
+function revokePreview(image: ImageItem) {
+  if (image.objectUrl) {
+    URL.revokeObjectURL(image.objectUrl);
+  }
+}
+
+function imageStatusLabel(image: ImageItem) {
+  if (image.status === "uploading") return "Загружается";
+  if (image.status === "error") return image.error ?? "Не загружено";
+  return "Загружено";
+}
+
+function createImageId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function validateForm(form: ListingFormState) {

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -42,8 +44,7 @@ export function AppHeader() {
         <div className="topbar-actions">
           <label className="account-picker">
             <span>Аккаунт</span>
-            <select
-              className="pill"
+            <Select
               aria-label="Активный аккаунт"
               value={accountKey}
               onChange={(event) => handleAccountChange(event.target.value as AccountKey)}
@@ -53,17 +54,17 @@ export function AppHeader() {
                   {account.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <div className="popover-wrap">
-            <button
-              className="button secondary"
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setNotificationsOpen((value) => !value)}
             >
               Мои уведомления{unreadCount ? ` (${unreadCount})` : ""}
-            </button>
+            </Button>
             {notificationsOpen ? (
               <div className="notifications-popover">
                 <div className="notification-popover-head">
@@ -105,7 +106,7 @@ export function AppHeader() {
             ) : null}
           </div>
 
-          <Link className="button" href="/listings/new">
+          <Link className="ui-button ui-button-default ui-button-size-default" href="/listings/new">
             Добавить объявление
           </Link>
         </div>

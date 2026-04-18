@@ -115,6 +115,38 @@ async def test_listing_search_excludes_inclusive_confirmed_booking_conflicts(
     assert pending_only.id in result_ids
 
 
+async def test_listing_detail_exposes_confirmed_unavailable_ranges(
+    session: AsyncSession,
+    users,
+) -> None:
+    listing = await create_listing(session, owner=users["owner"], title="Calendar listing")
+    await create_booking(
+        session,
+        listing=listing,
+        guest=users["guest"],
+        start_date=date(2026, 5, 1),
+        end_date=date(2026, 5, 5),
+        status=BookingStatus.CONFIRMED,
+    )
+    await create_booking(
+        session,
+        listing=listing,
+        guest=users["other"],
+        start_date=date(2026, 6, 1),
+        end_date=date(2026, 6, 3),
+        status=BookingStatus.PENDING,
+    )
+
+    result = await ListingService(session).get(listing.id)
+
+    assert result.unavailable_ranges == [
+        {
+            "start_date": date(2026, 5, 1),
+            "end_date": date(2026, 5, 5),
+        }
+    ]
+
+
 async def test_listing_search_filters_by_radius(session: AsyncSession, users) -> None:
     near = await create_listing(
         session,

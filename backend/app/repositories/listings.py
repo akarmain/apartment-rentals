@@ -20,6 +20,7 @@ class ListingRepository(BaseRepository[Listing]):
                 selectinload(Listing.owner),
                 selectinload(Listing.images),
                 selectinload(Listing.amenities),
+                selectinload(Listing.bookings),
             )
             .where(Listing.id == listing_id)
         )

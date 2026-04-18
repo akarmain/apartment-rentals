@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import Field
@@ -35,6 +35,11 @@ class ListingAmenityRead(ListingAmenityBase):
     id: int
     listing_id: int
     created_at: datetime
+
+
+class ListingUnavailableRange(ApiModel):
+    start_date: date
+    end_date: date
 
 
 class ListingBase(ApiModel):
@@ -87,3 +92,4 @@ class ListingRead(ListingBase):
     updated_at: datetime
     images: list[ListingImageRead] = Field(default_factory=list)
     amenities: list[ListingAmenityRead] = Field(default_factory=list)
+    unavailable_ranges: list[ListingUnavailableRange] = Field(default_factory=list)

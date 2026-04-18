@@ -17,6 +17,11 @@ export type ListingAmenity = {
   createdAt: string;
 };
 
+export type ListingUnavailableRange = {
+  startDate: string;
+  endDate: string;
+};
+
 export type Listing = {
   id: number;
   ownerId: number;
@@ -39,6 +44,7 @@ export type Listing = {
   updatedAt: string;
   images: ListingImage[];
   amenities: ListingAmenity[];
+  unavailableRanges: ListingUnavailableRange[];
 };
 
 export type BookingStatus =

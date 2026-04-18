@@ -5,7 +5,7 @@ from math import asin, cos, radians, sin, sqrt
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Listing, ListingAmenity, ListingImage, User
+from app.models import BookingStatus, Listing, ListingAmenity, ListingImage, User
 from app.repositories import ListingRepository
 from app.schemas import ListingCreate, ListingUpdate
 
@@ -79,6 +79,14 @@ class ListingService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Listing was not found",
             )
+        listing.unavailable_ranges = [
+            {
+                "start_date": booking.start_date,
+                "end_date": booking.end_date,
+            }
+            for booking in listing.bookings
+            if booking.status == BookingStatus.CONFIRMED.value
+        ]
         return listing
 
     async def create(self, *, owner: User, payload: ListingCreate) -> Listing:
